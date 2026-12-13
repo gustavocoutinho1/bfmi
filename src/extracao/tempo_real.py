@@ -20,6 +20,9 @@ ATIVOS = {
     "Petróleo Brent (US$)": "BZ=F",
     "Bitcoin (US$)": "BTC-USD",  # Yahoo não tem par BTC-BRL (404)
 }
+# Reserva sem chave quando o Yahoo bloqueia o servidor (só câmbio e cripto; bolsa não tem fonte grátis sem token)
+RESERVA = "https://economia.awesomeapi.com.br/json/"
+PARES_RESERVA = {"USDBRL=X": "USD-BRL", "EURBRL=X": "EUR-BRL", "BTC-USD": "BTC-USD"}
 
 
 def cotacao(ticker):
@@ -34,6 +37,8 @@ def cotacao(ticker):
             break
         except requests.RequestException:
             if url == URLS[-1]:
+                if ticker in PARES_RESERVA:
+                    return _cotacao_reserva(PARES_RESERVA[ticker])
                 raise
     try:
         resultado = resposta.json()["chart"]["result"][0]
@@ -60,3 +65,22 @@ def cotacao(ticker):
         "hora": pd.Timestamp(meta.get("regularMarketTime", 0), unit="s", tz="UTC").tz_convert(fuso),
         "serie": serie,
     }
+
+
+def _cotacao_reserva(par):
+    """Mesmo formato de cotacao(), a partir das últimas 60 cotações da AwesomeAPI (mais recente primeiro)."""
+    resposta = requests.get(RESERVA + par + "/60", headers=CABECALHO, timeout=10)
+    resposta.raise_for_status()
+    try:
+        dados = resposta.json()
+        preco, variacao = float(dados[0]["bid"]), float(dados[0]["pctChange"])
+        serie = pd.DataFrame({"hora": pd.to_datetime([int(d["timestamp"]) for d in dados], unit="s", utc=True),
+                              "valor": [float(d["bid"]) for d in dados]})
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise ValueError("Resposta da AwesomeAPI em formato inesperado.") from None
+    if not (math.isfinite(preco) and math.isfinite(variacao)):
+        raise ValueError("Cotação inválida.")
+    serie["hora"] = serie["hora"].dt.tz_convert("America/Sao_Paulo")
+    serie = serie.sort_values("hora")
+    serie = serie[serie["hora"].dt.date == serie["hora"].iloc[-1].date()].reset_index(drop=True)
+    return {"preco": preco, "variacao": variacao, "hora": serie["hora"].iloc[-1], "serie": serie}

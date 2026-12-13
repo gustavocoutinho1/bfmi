@@ -92,3 +92,17 @@ def test_serie_mostra_so_o_ultimo_pregao(monkeypatch):
     dia = 86400
     falso(monkeypatch, yahoo([1765000000, 1765000000 + dia, 1765000300 + dia], [90.0, 101.0, 110.0]))
     assert tempo_real.cotacao("^BVSP")["serie"]["valor"].tolist() == [101.0, 110.0]
+
+
+def test_yahoo_bloqueado_usa_awesomeapi_para_cambio(monkeypatch):
+    def get(url, **k):
+        if "yahoo" in url:
+            raise requests.HTTPError("429 Too Many Requests")
+        assert url.endswith("/USD-BRL/60")
+        return Resposta([{"bid": "5.75", "pctChange": "-0.5", "timestamp": "1765000300"},
+                         {"bid": "5.70", "pctChange": "-1.0", "timestamp": "1765000000"}])
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    r = tempo_real.cotacao("USDBRL=X")
+    assert r["preco"] == 5.75 and r["variacao"] == -0.5
+    assert r["serie"]["valor"].tolist() == [5.70, 5.75]  # ordem cronológica
