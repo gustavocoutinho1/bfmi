@@ -86,3 +86,9 @@ def test_os_dois_servidores_falham_propaga_erro(monkeypatch):
     monkeypatch.setattr(tempo_real.requests, "get", get)
     with pytest.raises(requests.RequestException):
         tempo_real.cotacao("^BVSP")
+
+
+def test_serie_mostra_so_o_ultimo_pregao(monkeypatch):
+    dia = 86400
+    falso(monkeypatch, yahoo([1765000000, 1765000000 + dia, 1765000300 + dia], [90.0, 101.0, 110.0]))
+    assert tempo_real.cotacao("^BVSP")["serie"]["valor"].tolist() == [101.0, 110.0]

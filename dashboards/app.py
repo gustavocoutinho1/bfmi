@@ -143,7 +143,7 @@ def pagina_tempo_real():
     nome = st.selectbox("Ativo", list(ATIVOS))
     c = cotacao_cache(ATIVOS[nome])
     if c is not None and not c["serie"].empty:
-        fig = px.line(c["serie"], x="hora", y="valor", title=f"{nome}: hoje (intervalos de 5 min)")
+        fig = px.line(c["serie"], x="hora", y="valor", title=f"{nome}: pregão de {c['serie']['hora'].iloc[-1]:%d/%m} (intervalos de 5 min)")
         fig.update_traces(line_color=AZUL if c["variacao"] >= 0 else LARANJA, line_width=2)
         st.plotly_chart(estilo(fig), use_container_width=True)
     elif c is None:

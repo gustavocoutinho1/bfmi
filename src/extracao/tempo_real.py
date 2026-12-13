@@ -29,7 +29,7 @@ def cotacao(ticker):
 
     for url in URLS:
         try:
-            resposta = requests.get(url + ticker, params={"range": "1d", "interval": "5m"}, headers=CABECALHO, timeout=10)
+            resposta = requests.get(url + ticker, params={"range": "5d", "interval": "5m"}, headers=CABECALHO, timeout=10)
             resposta.raise_for_status()
             break
         except requests.RequestException:
@@ -51,6 +51,9 @@ def cotacao(ticker):
         horas, precos = [], []
     serie = pd.DataFrame({"hora": pd.to_datetime(horas, unit="s", utc=True).tz_convert(fuso),
                           "valor": pd.Series(precos, dtype=float)}).dropna()
+    # Pedimos 5 dias porque "1d" às vezes volta vazio (fim de semana, outro servidor, Brent); mostramos só o último pregão
+    if not serie.empty:
+        serie = serie[serie["hora"].dt.date == serie["hora"].iloc[-1].date()].reset_index(drop=True)
     return {
         "preco": preco,
         "variacao": (preco / anterior - 1) * 100,
