@@ -1,0 +1,17 @@
+# localhost por padrão; num deploy público troque para 0.0.0.0 atrás de HTTPS.
+# O servidor não guarda chave de IA: cada visitante usa a própria (BYOK), só na sessão.
+[server]
+address = "localhost"
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+# Escuro é o padrão; o modo claro é aplicado por CSS no app (barra lateral > Configurações).
+base = "dark"
+primaryColor = "#3b8ee8"
+backgroundColor = "#212121"
+secondaryBackgroundColor = "#171717"
+textColor = "#ececec"
+font = "sans serif"

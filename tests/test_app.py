@@ -1,0 +1,31 @@
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from dashboards.app import links_seguros
+from src.agente.guarda_sql import DB_PADRAO
+
+
+def test_links_seguros_remove_esquemas_perigosos():
+    df = pd.DataFrame({"link": ["https://g1.com/a", "javascript:alert(1)", "data:text/html,x", None, "HTTP://x.br"]})
+    assert links_seguros(df)["link"].tolist() == ["https://g1.com/a", "HTTP://x.br"]
+
+
+@pytest.mark.skipif(not Path(DB_PADRAO).exists(), reason="sem banco local")
+def test_app_renderiza_sem_erro(monkeypatch):
+    import requests
+    from streamlit.testing.v1 import AppTest
+
+    def sem_rede(*a, **k):  # teste não depende do Yahoo: página Tempo real mostra "indisponível"
+        raise requests.ConnectionError("rede desligada no teste")
+    monkeypatch.setattr("src.extracao.tempo_real.requests.get", sem_rede)
+    at = AppTest.from_file("dashboards/app.py", default_timeout=30).run()
+    assert not at.exception
+    assert at.sidebar.radio[0].options == ["Macro", "Mercado", "Tempo real", "PIB", "Notícias", "Eventos", "Agente", "Ajuda"]
+    assert at.sidebar.radio[1].value == "Escuro"  # escuro é o padrão
+    for pagina in at.sidebar.radio[0].options:  # toda página renderiza nos dois temas
+        for tema in ("Claro", "Escuro"):
+            at.sidebar.radio[1].set_value(tema)
+            at.sidebar.radio[0].set_value(pagina).run()
+            assert not at.exception, (pagina, tema)

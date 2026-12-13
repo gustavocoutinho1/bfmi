@@ -1,0 +1,20 @@
+# Segredos: nunca versionar
+.env
+.env.*
+!.env.example
+
+# Ambientes e caches
+.venv/
+.conda/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dados gerados (reproduzíveis via pipeline)
+data/raw/
+data/processado/
+data/analytics/*
+*.duckdb
+# Snapshot do banco vai junto: o deploy na nuvem não roda o pipeline ETL
+!data/analytics/bfmi.duckdb
+*.duckdb.wal
