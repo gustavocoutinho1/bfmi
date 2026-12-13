@@ -30,7 +30,18 @@ def cotacao(ticker):
     """Preço atual, variação (%) contra o fechamento anterior, hora da última negociação e série do dia."""
     if ticker not in ATIVOS.values():
         raise ValueError("Ticker fora da lista permitida.")
+    try:
+        return _cotacao_yahoo(ticker)
+    except (requests.RequestException, ValueError):
+        # Nuvem bloqueada costuma vir como erro HTTP OU como resposta 200 sem os dados; nos dois casos, reserva
+        if ticker == "^BVSP":
+            return _cotacao_b3()
+        if ticker in PARES_RESERVA:
+            return _cotacao_reserva(PARES_RESERVA[ticker])
+        raise
 
+
+def _cotacao_yahoo(ticker):
     for url in URLS:
         try:
             resposta = requests.get(url + ticker, params={"range": "5d", "interval": "5m"}, headers=CABECALHO, timeout=10)
@@ -38,10 +49,6 @@ def cotacao(ticker):
             break
         except requests.RequestException:
             if url == URLS[-1]:
-                if ticker == "^BVSP":
-                    return _cotacao_b3()
-                if ticker in PARES_RESERVA:
-                    return _cotacao_reserva(PARES_RESERVA[ticker])
                 raise
     try:
         resultado = resposta.json()["chart"]["result"][0]

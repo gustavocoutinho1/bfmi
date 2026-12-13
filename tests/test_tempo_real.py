@@ -121,3 +121,14 @@ def test_yahoo_bloqueado_usa_b3_para_ibovespa(monkeypatch):
     r = tempo_real.cotacao("^BVSP")
     assert r["preco"] == 165174.38 and r["variacao"] == -0.24
     assert f"{r['hora']:%d/%m %H:%M}" == "11/12 18:21"
+
+
+def test_yahoo_200_sem_dados_tambem_usa_reserva(monkeypatch):
+    def get(url, **k):
+        if "yahoo" in url:
+            return Resposta({"chart": {"result": None, "error": {"code": "Unauthorized"}}})
+        return Resposta({"TradgFlr": {"date": "2026-12-11", "scty": {"lstQtn": [
+            {"closPric": 165174.38, "dtTm": "18:21:00", "prcFlcn": -0.24}]}}})
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    assert tempo_real.cotacao("^BVSP")["preco"] == 165174.38
