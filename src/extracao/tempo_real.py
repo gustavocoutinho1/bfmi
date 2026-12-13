@@ -1,4 +1,6 @@
-"""Cotações do dia (intradiário, 5 min) pelo endpoint público de gráficos do Yahoo Finance.
+"""Cotações do dia (intradiário, 5 min) pelo endpoint público de gráficos do Yahoo Finance, com reservas sem chave.
+
+Se o Yahoo bloquear o servidor: B3 (Ibovespa; futuros de dólar e S&P 500), AwesomeAPI (câmbio, bitcoin) e Kraken (bitcoin).
 
 Bolsas chegam com atraso de ~15 min (regra das bolsas para dados gratuitos); câmbio e cripto, quase ao vivo.
 shortcut: endpoint não oficial e sem contrato, pode mudar ou bloquear; se quebrar, trocar por API paga (ex.: brapi).
@@ -20,10 +22,38 @@ ATIVOS = {
     "Petróleo Brent (US$)": "BZ=F",
     "Bitcoin (US$)": "BTC-USD",  # Yahoo não tem par BTC-BRL (404)
 }
-# Reservas sem chave quando o Yahoo bloqueia o servidor (S&P 500 e Brent ainda não têm)
-RESERVA_B3 = "https://cotacao.b3.com.br/mds/api/v1/DailyFluctuationHistory/IBOV"  # a própria bolsa, endpoint do site
+# Reservas sem chave quando o Yahoo bloqueia o servidor (Brent ainda não tem)
+RESERVA_B3 = "https://cotacao.b3.com.br/mds/api/v1/DailyFluctuationHistory/"  # a própria bolsa, endpoint do site
 RESERVA = "https://economia.awesomeapi.com.br/json/"
-PARES_RESERVA = {"USDBRL=X": "USD-BRL", "EURBRL=X": "EUR-BRL", "BTC-USD": "BTC-USD"}
+KRAKEN = "https://api.kraken.com/0/public/OHLC"
+MESES = "FGHJKMNQUVXZ"  # letra do mês de vencimento dos futuros na B3 (jan..dez)
+
+
+def _futuro(raiz, hoje=None):
+    """Código do contrato futuro mais negociado agora (ex.: WDOF27 = mini dólar de jan/2027).
+
+    shortcut: regra de calendário simplificada (ignora feriado no dia da virada); se a B3 mudar, ler a lista de vencimentos.
+    """
+    hoje = hoje or pd.Timestamp.now(tz="America/Sao_Paulo")
+    if raiz == "WDO":  # mini dólar: o líquido é sempre o do mês seguinte
+        mes, ano = hoje.month % 12 + 1, hoje.year + (hoje.month == 12)
+    else:  # ISP (S&P 500): trimestral (mar/jun/set/dez), vence perto do dia 15
+        mes, ano = -(-hoje.month // 3) * 3, hoje.year
+        if hoje.month == mes and hoje.day > 15:
+            mes += 3
+        if mes > 12:
+            mes, ano = mes - 12, ano + 1
+    return f"{raiz}{MESES[mes - 1]}{ano % 100:02d}"
+
+
+# Ordem de tentativa depois do Yahoo; B3 primeiro onde der, porque é a fonte que a nuvem comprovadamente alcança
+RESERVAS = {
+    "^BVSP": [lambda: _cotacao_b3("IBOV")],
+    "USDBRL=X": [lambda: _cotacao_reserva("USD-BRL"), lambda: _cotacao_b3(_futuro("WDO"), divisor=1000)],
+    "EURBRL=X": [lambda: _cotacao_reserva("EUR-BRL")],
+    "^GSPC": [lambda: _cotacao_b3(_futuro("ISP"))],
+    "BTC-USD": [lambda: _cotacao_reserva("BTC-USD"), lambda: _cotacao_kraken()],
+}
 
 
 def cotacao(ticker):
@@ -32,13 +62,17 @@ def cotacao(ticker):
         raise ValueError("Ticker fora da lista permitida.")
     try:
         return _cotacao_yahoo(ticker)
-    except (requests.RequestException, ValueError):
-        # Nuvem bloqueada costuma vir como erro HTTP OU como resposta 200 sem os dados; nos dois casos, reserva
-        if ticker == "^BVSP":
-            return _cotacao_b3()
-        if ticker in PARES_RESERVA:
-            return _cotacao_reserva(PARES_RESERVA[ticker])
-        raise
+    except (requests.RequestException, ValueError) as erro:
+        # Nuvem bloqueada costuma vir como erro HTTP OU como resposta 200 sem os dados; nos dois casos, reservas
+        ultimo = erro
+    for reserva in RESERVAS.get(ticker, []):
+        try:
+            return reserva()
+        except (requests.RequestException, ValueError) as erro:
+            # Log do servidor: diz QUAL reserva caiu (só ticker fixo e tipo do erro)
+            print(f"[tempo real] reserva de {ticker} falhou: {type(erro).__name__}: {erro}", flush=True)
+            ultimo = erro
+    raise ultimo
 
 
 def _cotacao_yahoo(ticker):
@@ -96,20 +130,40 @@ def _cotacao_reserva(par):
     return {"preco": preco, "variacao": variacao, "hora": serie["hora"].iloc[-1], "serie": serie}
 
 
-def _cotacao_b3():
-    """Ibovespa do último pregão direto da B3 (pontos a cada 30 s, horário de Brasília)."""
-    resposta = requests.get(RESERVA_B3, headers=CABECALHO, timeout=10)
+def _cotacao_b3(simbolo, divisor=1):
+    """Último pregão direto da B3 (pontos a cada 30 s, horário de Brasília). Futuro de dólar vem em R$ por US$ 1.000."""
+    resposta = requests.get(RESERVA_B3 + simbolo, headers=CABECALHO, timeout=10)
     resposta.raise_for_status()
     try:
         pregao = resposta.json()["TradgFlr"]
         pontos = pregao["scty"]["lstQtn"]
         serie = pd.DataFrame({"hora": pd.to_datetime([f'{pregao["date"]} {p["dtTm"]}' for p in pontos]),
-                              "valor": [float(p["closPric"]) for p in pontos]})
-        variacao = float(pontos[-1]["prcFlcn"])
-    except (ValueError, KeyError, IndexError, TypeError):
+                              "valor": [float(p["closPric"]) / divisor for p in pontos]})
+        # Índice traz a variação oficial; no futuro o campo vem 0, então medimos contra a abertura do dia
+        variacao = float(pontos[-1]["prcFlcn"]) if simbolo == "IBOV" else (serie["valor"].iloc[-1] / serie["valor"].iloc[0] - 1) * 100
+    except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError):
         raise ValueError("Resposta da B3 em formato inesperado.") from None
     serie["hora"] = serie["hora"].dt.tz_localize("America/Sao_Paulo")
     preco = serie["valor"].iloc[-1]
     if not (math.isfinite(preco) and math.isfinite(variacao)):
         raise ValueError("Cotação inválida.")
     return {"preco": preco, "variacao": variacao, "hora": serie["hora"].iloc[-1], "serie": serie}
+
+
+def _cotacao_kraken():
+    """Bitcoin em US$ pela Kraken (velas de 5 min, 24 h por dia); variação contra 24 h atrás."""
+    resposta = requests.get(KRAKEN, params={"pair": "XBTUSD", "interval": 5}, headers=CABECALHO, timeout=10)
+    resposta.raise_for_status()
+    try:
+        velas = resposta.json()["result"]["XXBTZUSD"]  # erro da Kraken vem 200 com "result" ausente -> KeyError
+        serie = pd.DataFrame({"hora": pd.to_datetime([int(v[0]) for v in velas], unit="s", utc=True),
+                              "valor": [float(v[4]) for v in velas]})  # v[4] = fechamento da vela
+        serie["hora"] = serie["hora"].dt.tz_convert("America/Sao_Paulo")
+        preco = serie["valor"].iloc[-1]
+        anterior = serie.loc[serie["hora"] <= serie["hora"].iloc[-1] - pd.Timedelta("24h"), "valor"].iloc[-1]
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise ValueError("Resposta da Kraken em formato inesperado.") from None
+    if not (math.isfinite(preco) and math.isfinite(anterior) and anterior > 0):
+        raise ValueError("Cotação inválida.")
+    serie = serie[serie["hora"].dt.date == serie["hora"].iloc[-1].date()].reset_index(drop=True)
+    return {"preco": preco, "variacao": (preco / anterior - 1) * 100, "hora": serie["hora"].iloc[-1], "serie": serie}

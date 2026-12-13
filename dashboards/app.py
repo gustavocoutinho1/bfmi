@@ -148,11 +148,11 @@ def pagina_tempo_real():
         st.plotly_chart(estilo(fig), use_container_width=True)
     elif c is None:
         st.warning("Não foi possível falar com a fonte de cotações agora (o Yahoo às vezes bloqueia servidores "
-                   "de nuvem). Tentamos de novo a cada 60 s.")
+                   "de nuvem, e as reservas também falharam). Tentamos de novo a cada 60 s.")
     else:
         st.info(f"Sem negociações hoje para este ativo. Último negócio: {c['hora']:%d/%m %H:%M}.")
-    st.caption("Fonte: Yahoo Finance (endpoint público, não oficial); reservas: B3 e AwesomeAPI. Bolsas com ~15 min de atraso; câmbio e "
-               "cripto quase em tempo real. Atualiza a cada 60 s. Não é recomendação de investimento.")
+    st.caption("Fonte: Yahoo Finance (endpoint público, não oficial); reservas: B3, AwesomeAPI e Kraken. Bolsas com ~15 min de atraso; câmbio e "
+               "cripto quase em tempo real. Na reserva da B3, dólar e S&P 500 vêm do contrato futuro (variação contra a abertura). Atualiza a cada 60 s. Não é recomendação de investimento.")
 
 
 @st.cache_data(ttl=3600)

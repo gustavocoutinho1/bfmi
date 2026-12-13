@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 import requests
 
@@ -132,3 +133,38 @@ def test_yahoo_200_sem_dados_tambem_usa_reserva(monkeypatch):
 
     monkeypatch.setattr(tempo_real.requests, "get", get)
     assert tempo_real.cotacao("^BVSP")["preco"] == 165174.38
+
+
+@pytest.mark.parametrize("dia, wdo, isp", [("2026-12-13", "WDOF27", "ISPZ26"), ("2026-12-20", "WDOF27", "ISPH27"),
+                                           ("2027-02-10", "WDOH27", "ISPH27")])
+def test_codigo_do_futuro(dia, wdo, isp):
+    hoje = pd.Timestamp(dia)
+    assert tempo_real._futuro("WDO", hoje) == wdo and tempo_real._futuro("ISP", hoje) == isp
+
+
+def test_dolar_cai_no_futuro_da_b3_quando_yahoo_e_awesomeapi_falham(monkeypatch):
+    def get(url, **k):
+        if "b3.com.br" not in url:
+            raise requests.HTTPError("429 Too Many Requests")
+        assert "/WDO" in url
+        return Resposta({"TradgFlr": {"date": "2026-12-11", "scty": {"lstQtn": [
+            {"closPric": 5000.0, "dtTm": "09:00:00", "prcFlcn": 0},
+            {"closPric": 5050.0, "dtTm": "18:29:00", "prcFlcn": 0}]}}})
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    r = tempo_real.cotacao("USDBRL=X")
+    assert r["preco"] == 5.05 and r["variacao"] == pytest.approx(1.0)  # R$/US$ 1.000 -> R$; variação contra a abertura
+
+
+def test_bitcoin_cai_na_kraken(monkeypatch):
+    inicio = int(pd.Timestamp("2026-12-12 12:00", tz="UTC").timestamp())
+    velas = [[inicio + i * 300, "0", "0", "0", str(100.0 + i), "0", "0", 1] for i in range(289)]  # 24 h de velas
+
+    def get(url, **k):
+        if "kraken" not in url:
+            raise requests.ConnectionError("bloqueado")
+        return Resposta({"error": [], "result": {"XXBTZUSD": velas, "last": 0}})
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    r = tempo_real.cotacao("BTC-USD")
+    assert r["preco"] == 388.0 and r["variacao"] == pytest.approx(288.0)
