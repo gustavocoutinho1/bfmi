@@ -8,7 +8,8 @@ import math
 import pandas as pd
 import requests
 
-URL = "https://query1.finance.yahoo.com/v8/finance/chart/"
+# Dois servidores do mesmo endpoint: se um recusar (ex.: 429 para IPs de nuvem), tentamos o outro
+URLS = ("https://query1.finance.yahoo.com/v8/finance/chart/", "https://query2.finance.yahoo.com/v8/finance/chart/")
 CABECALHO = {"User-Agent": "bfmi-estudo/1.0"}
 # Lista fixa: o ticker vai no caminho da URL, então só aceitamos os nossos (nada vindo do visitante)
 ATIVOS = {
@@ -26,8 +27,14 @@ def cotacao(ticker):
     if ticker not in ATIVOS.values():
         raise ValueError("Ticker fora da lista permitida.")
 
-    resposta = requests.get(URL + ticker, params={"range": "1d", "interval": "5m"}, headers=CABECALHO, timeout=10)
-    resposta.raise_for_status()
+    for url in URLS:
+        try:
+            resposta = requests.get(url + ticker, params={"range": "1d", "interval": "5m"}, headers=CABECALHO, timeout=10)
+            resposta.raise_for_status()
+            break
+        except requests.RequestException:
+            if url == URLS[-1]:
+                raise
     try:
         resultado = resposta.json()["chart"]["result"][0]
         meta = resultado["meta"]

@@ -1,4 +1,5 @@
 import pytest
+import requests
 
 from src.extracao import tempo_real
 
@@ -62,3 +63,26 @@ def test_serie_incoerente_fica_vazia(monkeypatch):
     falso(monkeypatch, yahoo([1765000000, 1765000300], [101.0]))
     r = tempo_real.cotacao("^BVSP")
     assert r["serie"].empty and r["preco"] == 110.0
+
+
+def test_servidor_reserva_quando_o_primeiro_recusa(monkeypatch):
+    chamadas = []
+
+    def get(url, **k):
+        chamadas.append(url)
+        if "query1" in url:
+            raise requests.HTTPError("429 Too Many Requests")
+        return Resposta(yahoo([1765000000], [100.0]))
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    assert tempo_real.cotacao("^BVSP")["preco"] == 110.0  # preço padrão do helper yahoo()
+    assert len(chamadas) == 2 and "query2" in chamadas[1]
+
+
+def test_os_dois_servidores_falham_propaga_erro(monkeypatch):
+    def get(url, **k):
+        raise requests.ConnectionError("sem rede")
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    with pytest.raises(requests.RequestException):
+        tempo_real.cotacao("^BVSP")

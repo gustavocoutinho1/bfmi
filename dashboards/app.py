@@ -117,7 +117,9 @@ def cotacao_cache(ticker: str):
     # Cache compartilhado: no máximo 1 chamada por ativo/minuto ao provedor, não importa quantos visitantes.
     try:
         return cotacao(ticker)
-    except Exception:  # rede/formato: o card mostra "indisponível" em vez de derrubar a página
+    except Exception as erro:  # rede/formato: o card mostra "indisponível" em vez de derrubar a página
+        # Vai para os logs do servidor (Manage app → logs): só tipo do erro e ticker fixo, nada do visitante
+        print(f"[tempo real] {ticker}: {type(erro).__name__}: {erro}", flush=True)
         return None
 
 
@@ -144,8 +146,11 @@ def pagina_tempo_real():
         fig = px.line(c["serie"], x="hora", y="valor", title=f"{nome}: hoje (intervalos de 5 min)")
         fig.update_traces(line_color=AZUL if c["variacao"] >= 0 else LARANJA, line_width=2)
         st.plotly_chart(estilo(fig), use_container_width=True)
+    elif c is None:
+        st.warning("Não foi possível falar com a fonte de cotações agora (o Yahoo às vezes bloqueia servidores "
+                   "de nuvem). Tentamos de novo a cada 60 s.")
     else:
-        st.info("Sem negociações hoje para este ativo (mercado fechado ou fonte indisponível).")
+        st.info(f"Sem negociações hoje para este ativo. Último negócio: {c['hora']:%d/%m %H:%M}.")
     st.caption("Fonte: Yahoo Finance (endpoint público, não oficial). Bolsas com ~15 min de atraso; câmbio e "
                "cripto quase em tempo real. Atualiza a cada 60 s. Não é recomendação de investimento.")
 
