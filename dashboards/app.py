@@ -151,7 +151,7 @@ def pagina_tempo_real():
                    "de nuvem). Tentamos de novo a cada 60 s.")
     else:
         st.info(f"Sem negociações hoje para este ativo. Último negócio: {c['hora']:%d/%m %H:%M}.")
-    st.caption("Fonte: Yahoo Finance (endpoint público, não oficial). Bolsas com ~15 min de atraso; câmbio e "
+    st.caption("Fonte: Yahoo Finance (endpoint público, não oficial); reservas: B3 e AwesomeAPI. Bolsas com ~15 min de atraso; câmbio e "
                "cripto quase em tempo real. Atualiza a cada 60 s. Não é recomendação de investimento.")
 
 

@@ -106,3 +106,18 @@ def test_yahoo_bloqueado_usa_awesomeapi_para_cambio(monkeypatch):
     r = tempo_real.cotacao("USDBRL=X")
     assert r["preco"] == 5.75 and r["variacao"] == -0.5
     assert r["serie"]["valor"].tolist() == [5.70, 5.75]  # ordem cronológica
+
+
+def test_yahoo_bloqueado_usa_b3_para_ibovespa(monkeypatch):
+    def get(url, **k):
+        if "yahoo" in url:
+            raise requests.HTTPError("429 Too Many Requests")
+        assert "b3.com.br" in url
+        return Resposta({"TradgFlr": {"date": "2026-12-11", "scty": {"lstQtn": [
+            {"closPric": 165000.0, "dtTm": "10:00:30", "prcFlcn": 0.1},
+            {"closPric": 165174.38, "dtTm": "18:21:00", "prcFlcn": -0.24}]}}})
+
+    monkeypatch.setattr(tempo_real.requests, "get", get)
+    r = tempo_real.cotacao("^BVSP")
+    assert r["preco"] == 165174.38 and r["variacao"] == -0.24
+    assert f"{r['hora']:%d/%m %H:%M}" == "11/12 18:21"

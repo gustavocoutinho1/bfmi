@@ -20,7 +20,8 @@ ATIVOS = {
     "Petróleo Brent (US$)": "BZ=F",
     "Bitcoin (US$)": "BTC-USD",  # Yahoo não tem par BTC-BRL (404)
 }
-# Reserva sem chave quando o Yahoo bloqueia o servidor (só câmbio e cripto; bolsa não tem fonte grátis sem token)
+# Reservas sem chave quando o Yahoo bloqueia o servidor (S&P 500 e Brent ainda não têm)
+RESERVA_B3 = "https://cotacao.b3.com.br/mds/api/v1/DailyFluctuationHistory/IBOV"  # a própria bolsa, endpoint do site
 RESERVA = "https://economia.awesomeapi.com.br/json/"
 PARES_RESERVA = {"USDBRL=X": "USD-BRL", "EURBRL=X": "EUR-BRL", "BTC-USD": "BTC-USD"}
 
@@ -37,6 +38,8 @@ def cotacao(ticker):
             break
         except requests.RequestException:
             if url == URLS[-1]:
+                if ticker == "^BVSP":
+                    return _cotacao_b3()
                 if ticker in PARES_RESERVA:
                     return _cotacao_reserva(PARES_RESERVA[ticker])
                 raise
@@ -83,4 +86,23 @@ def _cotacao_reserva(par):
     serie["hora"] = serie["hora"].dt.tz_convert("America/Sao_Paulo")
     serie = serie.sort_values("hora")
     serie = serie[serie["hora"].dt.date == serie["hora"].iloc[-1].date()].reset_index(drop=True)
+    return {"preco": preco, "variacao": variacao, "hora": serie["hora"].iloc[-1], "serie": serie}
+
+
+def _cotacao_b3():
+    """Ibovespa do último pregão direto da B3 (pontos a cada 30 s, horário de Brasília)."""
+    resposta = requests.get(RESERVA_B3, headers=CABECALHO, timeout=10)
+    resposta.raise_for_status()
+    try:
+        pregao = resposta.json()["TradgFlr"]
+        pontos = pregao["scty"]["lstQtn"]
+        serie = pd.DataFrame({"hora": pd.to_datetime([f'{pregao["date"]} {p["dtTm"]}' for p in pontos]),
+                              "valor": [float(p["closPric"]) for p in pontos]})
+        variacao = float(pontos[-1]["prcFlcn"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise ValueError("Resposta da B3 em formato inesperado.") from None
+    serie["hora"] = serie["hora"].dt.tz_localize("America/Sao_Paulo")
+    preco = serie["valor"].iloc[-1]
+    if not (math.isfinite(preco) and math.isfinite(variacao)):
+        raise ValueError("Cotação inválida.")
     return {"preco": preco, "variacao": variacao, "hora": serie["hora"].iloc[-1], "serie": serie}
