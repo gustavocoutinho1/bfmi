@@ -10,8 +10,8 @@ gatherUsageStats = false
 [theme]
 # Escuro é o padrão; o modo claro é aplicado por CSS no app (barra lateral > Configurações).
 base = "dark"
-primaryColor = "#3b8ee8"
-backgroundColor = "#212121"
-secondaryBackgroundColor = "#171717"
-textColor = "#ececec"
+primaryColor = "#3b82f6"
+backgroundColor = "#0b1017"
+secondaryBackgroundColor = "#121a25"
+textColor = "#e6ebf2"
 font = "sans serif"

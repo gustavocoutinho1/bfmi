@@ -41,56 +41,89 @@ PAGINAS = ["Macro", "Mercado", "Tempo real", "PIB", "Notícias", "Eventos", "Age
 # Paleta por tema. O escuro é o tema nativo (.streamlit/config.toml); o claro é sobreposto por CSS,
 # porque trocar o tema do Streamlit pelo código muda o config global = o tema de TODOS os visitantes.
 TEMAS = {
-    "Escuro": dict(fundo="#212121", painel="#171717", card="#2a2a2a", borda="#383838", texto="#ececec",
-                   sub="#b4b4b4", grade="#333333", hover="#2f2f2f"),
-    "Claro": dict(fundo="#ffffff", painel="#f9f9f9", card="#ffffff", borda="#e5e5e5", texto="#0d0d0d",
-                  sub="#5d5d5d", grade="#ececec", hover="#ececec"),
+    "Escuro": dict(fundo="#0b1017", painel="#0e141d", card="#121a25", borda="#1e2937", texto="#e6ebf2",
+                   sub="#8a97aa", grade="#1a2330", hover="#16202d", sombra="rgba(0,0,0,.35)"),
+    "Claro": dict(fundo="#f5f7fa", painel="#ffffff", card="#ffffff", borda="#e2e8f0", texto="#0f172a",
+                  sub="#5b6678", grade="#edf1f6", hover="#eef2f7", sombra="rgba(15,23,42,.06)"),
+}
+DESCRICOES = {
+    "Macro": "Juros, inflação, câmbio, atividade e emprego: séries mensais do BCB e do IBGE.",
+    "Mercado": "Ibovespa: fechamento e variação mensal.",
+    "Tempo real": "Cotações ao vivo de bolsas, câmbio, commodities e cripto. Atualiza a cada 60 s.",
+    "PIB": "Variação trimestral do Produto Interno Bruto (IBGE).",
+    "Notícias": "Últimas manchetes econômicas coletadas por RSS.",
+    "Eventos": "Detecção de movimentos atípicos nas séries (z-score) e explicação por IA.",
+    "Agente": "Pergunte em português: o agente consulta o banco só com SELECT.",
+    "Ajuda": "Como obter sua chave de IA e como o projeto funciona.",
 }
 # Fontes do sistema: carregar Google Fonts revelaria o IP de cada visitante a terceiros.
 CSS = """<style>
-html, body, .stApp {font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;}
+html, body, .stApp {font-family: -apple-system, "Segoe UI", "Inter", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;}
+.stApp {background: %(fundo)s;}
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none;}
-.block-container {padding-top: 4rem; max-width: 1200px;}  /* 4rem: o header fixo do Streamlit (~3.75rem) cobria o título */
-[data-testid="stSidebar"] {border-right: 1px solid %(borda)s;}
-/* Navegação estilo ChatGPT: esconde a bolinha do radio e transforma cada opção num item de menu */
+.block-container {padding-top: 3.6rem; padding-bottom: 3rem; max-width: 1240px;}  /* header fixo do Streamlit (~3.75rem) cobria o título */
+/* números alinhados em coluna: essencial em painel financeiro */
+[data-testid="stMetricValue"], [data-testid="stMetricDelta"], .bfmi-card .preco, .bfmi-pill, .bfmi-card .hora {font-variant-numeric: tabular-nums;}
+[data-testid="stSidebar"] {background: %(painel)s; border-right: 1px solid %(borda)s;}
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-top: 1.2rem;}
+[data-testid="stSidebar"] hr {margin: 14px 0; border-color: %(borda)s;}
+/* Navegação: esconde a bolinha do radio e transforma cada opção num item de menu */
+[data-testid="stSidebar"] [role="radiogroup"] {gap: 2px;}
 [data-testid="stSidebar"] [role="radiogroup"] label > div:first-child {display: none;}
-[data-testid="stSidebar"] [role="radiogroup"] label {width: 100%%; margin: 0; padding: 8px 12px; border-radius: 8px;
-  cursor: pointer; transition: background .12s;}
+[data-testid="stSidebar"] [role="radiogroup"] label {width: 100%%; margin: 0; padding: 7px 12px; border-radius: 6px;
+  cursor: pointer; transition: background .12s, color .12s; border-left: 2px solid transparent;}
 [data-testid="stSidebar"] [role="radiogroup"] label:hover {background: %(hover)s;}
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {background: %(hover)s; font-weight: 600;}
-[data-testid="stSidebar"] [role="radiogroup"] label p {font-size: .92rem; color: %(texto)s;}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {background: %(hover)s; border-left-color: #3b82f6;}
+[data-testid="stSidebar"] [role="radiogroup"] label p {font-size: .9rem; color: %(sub)s;}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {color: %(texto)s; font-weight: 600;}
 [data-testid="stSidebar"] [role="radiogroup"][aria-orientation="horizontal"] label,
-[data-testid="stSidebar"] [role="radiogroup"]:has(label:nth-child(2):last-child) label {width: auto; text-align: center;}
-[data-testid="stSidebar"] [role="radiogroup"]:has(label:nth-child(2):last-child) {gap: 4px; background: %(painel)s;
-  border: 1px solid %(borda)s; border-radius: 10px; padding: 3px;}
-.bfmi-secao {font-size: .72rem; font-weight: 600; color: %(sub)s; padding: 0 12px; margin: 4px 0;}
-[data-testid="stMetric"] {background: transparent; border: 1px solid %(borda)s; border-radius: 12px; padding: 14px 18px;}
-[data-testid="stMetricLabel"] p {font-size: .8rem; color: %(sub)s;}
-[data-testid="stMetricValue"] {font-size: 1.55rem; font-weight: 600;}
-.bfmi-top {display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 0 0 16px;
-  margin-bottom: 1.4rem; border-bottom: 1px solid %(borda)s;}
-.bfmi-top h1 {font-size: 1.5rem; font-weight: 600; margin: 0; padding: 0; line-height: 1.3; color: %(texto)s; letter-spacing: -.015em;}
-.bfmi-top p {margin: 4px 0 0; color: %(sub)s; font-size: .9rem;}
-.bfmi-tag {font-size: .8rem; font-weight: 500; color: %(sub)s; background: %(hover)s; border-radius: 999px;
-  padding: 4px 12px; white-space: nowrap;}
-.bfmi-marca {font-weight: 600; font-size: 1.1rem; color: %(texto)s; padding: 0 12px;}
-.bfmi-marca span {color: %(sub)s; font-weight: 400;}
-.bfmi-marca-sub {color: %(sub)s; font-size: .78rem; padding: 0 12px;}
-.stButton button, [data-testid="stFormSubmitButton"] button {border-radius: 999px;}
-[data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {border-radius: 10px;}
-.bfmi-grade {display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 1rem;}
-.bfmi-card {border: 1px solid %(borda)s; border-radius: 12px; padding: 14px 16px;}
-.bfmi-card .nome {font-size: .8rem; color: %(sub)s;}
-.bfmi-card .preco {font-size: 1.5rem; font-weight: 600; color: %(texto)s; margin: 4px 0;}
-.bfmi-card .hora {font-size: .75rem; color: %(sub)s;}
-.bfmi-pill {display: inline-block; font-size: .78rem; font-weight: 600; border-radius: 999px; padding: 2px 8px;}
+[data-testid="stSidebar"] [role="radiogroup"]:has(label:nth-child(2):last-child) label {width: auto; flex: 1; text-align: center;
+  border-left: 0; justify-content: center;}
+[data-testid="stSidebar"] [role="radiogroup"]:has(label:nth-child(2):last-child) {gap: 2px; background: %(fundo)s;
+  border: 1px solid %(borda)s; border-radius: 8px; padding: 3px; flex-wrap: nowrap;}
+.bfmi-secao {font-size: .68rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: %(sub)s;
+  padding: 0 12px; margin: 6px 0 8px;}
+.block-container .bfmi-secao {padding: 0; margin: 1.6rem 0 .7rem;}
+/* Marca */
+.bfmi-marca {display: flex; align-items: center; gap: 10px; padding: 0 12px;}
+.bfmi-logo {width: 30px; height: 30px; border-radius: 7px; background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  color: #fff; font-weight: 700; font-size: .95rem; display: grid; place-items: center; letter-spacing: -.02em;}
+.bfmi-marca b {display: block; font-size: .98rem; color: %(texto)s; letter-spacing: .02em;}
+.bfmi-marca small {display: block; font-size: .72rem; color: %(sub)s;}
+.bfmi-rodape {font-size: .74rem; color: %(sub)s; padding: 0 12px; line-height: 1.55;}
+.bfmi-rodape a {color: %(sub)s; text-decoration: none; border-bottom: 1px dotted %(sub)s;}
+/* Cabeçalho da página */
+.bfmi-top {display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 0 0 18px;
+  margin-bottom: 1.6rem; border-bottom: 1px solid %(borda)s;}
+.bfmi-eyebrow {font-size: .7rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #3b82f6; margin-bottom: 6px;}
+.bfmi-top h1 {font-size: 1.75rem; font-weight: 650; margin: 0; padding: 0; line-height: 1.25; color: %(texto)s; letter-spacing: -.02em;}
+.bfmi-top p {margin: 6px 0 0; color: %(sub)s; font-size: .92rem;}
+.bfmi-tag {font-size: .74rem; font-weight: 500; color: %(sub)s; border: 1px solid %(borda)s; border-radius: 6px;
+  padding: 4px 10px; white-space: nowrap;}
+/* Cartões (KPIs nativos + cotações) */
+[data-testid="stMetric"], .bfmi-card, [data-testid="stPlotlyChart"] {background: %(card)s; border: 1px solid %(borda)s;
+  border-radius: 10px; box-shadow: 0 1px 2px %(sombra)s;}
+[data-testid="stMetric"] {padding: 14px 18px;}
+[data-testid="stPlotlyChart"] {padding: 6px 8px;}
+[data-testid="stMetricLabel"] p {font-size: .74rem; font-weight: 500; letter-spacing: .03em; text-transform: uppercase; color: %(sub)s;}
+[data-testid="stMetricValue"] {font-size: 1.6rem; font-weight: 600; letter-spacing: -.01em;}
+.stButton button, [data-testid="stFormSubmitButton"] button {border-radius: 8px; font-weight: 500;}
+[data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {border-radius: 8px;}
+.bfmi-grade {display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 1rem;}
+.bfmi-card {padding: 14px 16px;}
+.bfmi-card .nome {font-size: .74rem; font-weight: 500; letter-spacing: .03em; text-transform: uppercase; color: %(sub)s;}
+.bfmi-card .linha {display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 0 4px;}
+.bfmi-card .preco {font-size: 1.45rem; font-weight: 600; color: %(texto)s; letter-spacing: -.01em;}
+.bfmi-card .hora {font-size: .72rem; color: %(sub)s;}
+.bfmi-pill {display: inline-block; font-size: .76rem; font-weight: 600; border-radius: 5px; padding: 2px 7px;}
 .bfmi-pill.alta {background: rgba(37,125,224,.14); color: #3b8ee8;}
 .bfmi-pill.baixa {background: rgba(244,114,48,.14); color: #f47230;}
 </style>"""
 CSS_CLARO = """<style>
 .stApp, [data-testid="stHeader"] {background: %(fundo)s; color: %(texto)s;}
-[data-testid="stSidebar"] {background: %(painel)s;}
 .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp label, .stApp li, [data-testid="stCaptionContainer"] {color: %(texto)s;}
+[data-testid="stMetricValue"] {color: %(texto)s;}
 [data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="textarea"], .stApp input, .stApp textarea,
 [data-baseweb="popover"] ul, [data-baseweb="popover"] li {background: %(card)s !important; color: %(texto)s !important;}
 .stButton button {background: %(card)s; color: %(texto)s; border-color: %(borda)s;}
@@ -133,8 +166,8 @@ def pagina_tempo_real():
             corpo = '<div class="preco">—</div><div class="hora">indisponível no momento</div>'
         else:
             classe = "alta" if c["variacao"] >= 0 else "baixa"
-            corpo = (f'<div class="preco">{c["preco"]:,.2f}</div>'
-                     f'<span class="bfmi-pill {classe}">{c["variacao"]:+.2f}%</span>'
+            corpo = (f'<div class="linha"><span class="preco">{c["preco"]:,.2f}</span>'
+                     f'<span class="bfmi-pill {classe}">{c["variacao"]:+.2f}%</span></div>'
                      f'<div class="hora">último negócio {c["hora"]:%d/%m %H:%M}</div>')
         cards.append(f'<div class="bfmi-card"><div class="nome">{html.escape(nome)}</div>{corpo}</div>')
     # Só texto nosso + números formatados entram no HTML; o nome passa por html.escape mesmo sendo fixo.
@@ -162,10 +195,13 @@ def series_eventos() -> pd.DataFrame:
 
 def estilo(fig):
     cor = TEMAS[st.session_state.get("tema", "Escuro")]
-    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font_color=cor["texto"])
-    fig.update_xaxes(gridcolor=cor["grade"]); fig.update_yaxes(gridcolor=cor["grade"])
-    fig.update_layout(xaxis_title=None, yaxis_title=None, hovermode="x unified", margin=dict(l=10, r=10, t=50, b=10),
-                      font=dict(family="-apple-system, Segoe UI, Roboto, sans-serif", size=13), title_font_size=16)
+    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font_color=cor["sub"],
+                      xaxis_title=None, yaxis_title=None, hovermode="x unified", margin=dict(l=8, r=8, t=48, b=8),
+                      font=dict(family="-apple-system, Segoe UI, Roboto, sans-serif", size=12),
+                      title=dict(font=dict(size=14, color=cor["texto"]), x=0.01, xanchor="left"),
+                      hoverlabel=dict(bgcolor=cor["card"], bordercolor=cor["borda"], font_color=cor["texto"]))
+    fig.update_xaxes(showgrid=False, linecolor=cor["borda"], ticks="outside", tickcolor=cor["borda"])
+    fig.update_yaxes(gridcolor=cor["grade"], zeroline=False)
     return fig
 
 
@@ -315,19 +351,22 @@ Os agentes descrevem **associações**, não causas. Cada relatório traz *Evid�
 def main():
     st.set_page_config(page_title="BFMI · Inteligência Macro Brasil", page_icon="📊", layout="wide")
     with st.sidebar:
-        st.markdown('<div class="bfmi-marca">BFMI <span>· Macro Brasil</span></div>', unsafe_allow_html=True)
-        st.write("")
+        st.markdown('<div class="bfmi-marca"><div class="bfmi-logo">B</div>'
+                    '<div><b>BFMI</b><small>Inteligência Macro Brasil</small></div></div>', unsafe_allow_html=True)
+        st.divider()
+        st.markdown('<div class="bfmi-secao">Painéis</div>', unsafe_allow_html=True)
         pagina = st.radio("Navegação", PAGINAS, label_visibility="collapsed")
         st.divider()
         st.markdown('<div class="bfmi-secao">Configurações</div>', unsafe_allow_html=True)
         tema = st.radio("Tema", list(TEMAS), horizontal=True, key="tema")
         st.divider()
-        st.caption("Contato: [gustavo.coutinho396@gmail.com](mailto:gustavo.coutinho396@gmail.com)")
+        st.markdown('<div class="bfmi-rodape">Fontes: BCB, IBGE, B3, CVM<br>Contato: <a href="mailto:gustavo.coutinho396@gmail.com">'
+                    'gustavo.coutinho396@gmail.com</a></div>', unsafe_allow_html=True)
     # CSS fixo nosso, só com cores da tabela TEMAS; nada do usuário passa por unsafe_allow_html
     st.markdown(CSS % TEMAS[tema] + (CSS_CLARO % TEMAS[tema] if tema == "Claro" else ""), unsafe_allow_html=True)
-    st.markdown('<div class="bfmi-top"><div><h1>Brazilian Financial &amp; Macroeconomic Intelligence</h1>'
-                '<p>Indicadores do BCB, IBGE, B3 e CVM · monitoramento de eventos · análise assistida por IA</p>'
-                f'</div><span class="bfmi-tag">{html.escape(pagina)}</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="bfmi-top"><div><div class="bfmi-eyebrow">Brazilian Financial &amp; Macroeconomic Intelligence</div>'
+                f'<h1>{html.escape(pagina)}</h1><p>{html.escape(DESCRICOES[pagina])}</p></div>'
+                '<span class="bfmi-tag">Dados públicos · BYOK</span></div>', unsafe_allow_html=True)
     if not Path(DB_PADRAO).exists():
         st.error("Banco não encontrado. Rode `python run_bcb.py` e `python run_fontes.py` primeiro.")
         return
@@ -364,7 +403,6 @@ def main():
         aba_eventos()
 
     elif pagina == "Agente":
-        st.write("Pergunte em português; o agente consulta o DuckDB só com SELECT.")
         provedor, chave = credencial("agente")
         pergunta = st.text_input("Pergunta", max_chars=500)
         if st.button("Perguntar") and pergunta.strip():
