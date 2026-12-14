@@ -36,3 +36,27 @@ def test_card_noticia_escapa_conteudo_do_rss():
     h = card_noticia(None, '<script>alert(1)</script>', 'https://www.g1.com/a?x="><img src=x>')
     assert "<script>" not in h and "<img" not in h
     assert "&lt;script&gt;" in h and "<b>g1.com</b>" in h
+
+
+def test_card_noticia_usa_so_imagem_gerada_no_servidor():
+    from dashboards.app import card_noticia
+    com = card_noticia(None, "T", "https://agenciabrasil.ebc.com.br/x", "data:image/jpeg;base64,AAAA")
+    assert '<img src="data:image/jpeg;base64,AAAA"' in com and "♡" not in com
+    # URL externa (exporia o IP do visitante) é ignorada: cai no gradiente
+    assert "<img" not in card_noticia(None, "T", "https://x.com/a", "https://evil.com/p.jpg")
+
+
+def test_foto_da_noticia_seguranca():
+    import io
+    from PIL import Image
+    from src.extracao.noticias import host_permitido, miniatura, og_imagem
+    assert host_permitido("https://imagens.ebc.com.br/a.jpg")
+    for ruim in ("http://imagens.ebc.com.br/a.jpg", "https://ebc.com.br.evil.com/a", "https://169.254.169.254/"):
+        assert not host_permitido(ruim)
+    assert og_imagem('<meta property="og:image" content="https://imagens.ebc.com.br/f.jpeg" />') == "https://imagens.ebc.com.br/f.jpeg"
+    assert og_imagem("<html></html>") is None
+    png = io.BytesIO(); Image.new("RGB", (1600, 800)).save(png, "PNG")
+    assert miniatura(png.getvalue()).startswith("data:image/jpeg;base64,")
+    import pytest
+    with pytest.raises(Exception):
+        miniatura(b"<svg onload=alert(1)>")

@@ -7,6 +7,7 @@ IA só com a chave do próprio visitante (BYOK) ou Ollama local: o servidor não
 import html
 import sys
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -19,6 +20,7 @@ import streamlit as st
 from src.agente.guarda_sql import DB_PADRAO, conectar_leitura
 from src.agente.limite import Limitador
 from src.eventos import motor
+from src.extracao.noticias import imagem_noticia
 from src.extracao.tempo_real import ATIVOS, cotacao
 
 AZUL, LARANJA = "#257de0", "#f47230"  # positivo / negativo
@@ -133,9 +135,11 @@ html, body, .stApp {font-family: -apple-system, "Segoe UI", "Inter", Roboto, "He
 .bfmi-post .arte {aspect-ratio: 1 / 1; display: flex; align-items: flex-end; padding: 28px;
   background: linear-gradient(160deg, #1d4ed8 0%%, #0b1017 100%%);}
 .bfmi-post .arte p {margin: 0; color: #fff; font-size: 1.45rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em;}
-.bfmi-post .acoes {display: flex; align-items: center; justify-content: space-between; padding: 12px 14px;}
-.bfmi-post .acoes span {font-size: 1.2rem; letter-spacing: 10px; color: %(texto)s;}
-.bfmi-post .acoes a {font-size: .85rem; font-weight: 600; color: #3b82f6; text-decoration: none;}
+.bfmi-post img {display: block; width: 100%%; aspect-ratio: 1 / 1; object-fit: cover;}
+.bfmi-post .legenda {padding: 12px 14px 14px;}
+.bfmi-post .legenda p {margin: 0 0 8px; color: %(texto)s; font-size: .95rem; line-height: 1.45;}
+.bfmi-post .legenda p b {margin-right: 6px;}
+.bfmi-post .legenda a {font-size: .85rem; font-weight: 600; color: #3b82f6; text-decoration: none;}
 </style>"""
 CSS_CLARO = """<style>
 .stApp, [data-testid="stHeader"] {background: %(fundo)s; color: %(texto)s;}
@@ -158,17 +162,29 @@ def links_seguros(df: pd.DataFrame) -> pd.DataFrame:
 ARTES = ["#1d4ed8", "#7c3aed", "#0f766e", "#b45309", "#be123c", "#0369a1"]
 
 
-def card_noticia(data, titulo: str, link: str) -> str:
-    """Um 'post' de feed. Título e link vêm do RSS (terceiros): tudo passa por html.escape."""
+def card_noticia(data, titulo: str, link: str, imagem: str | None = None) -> str:
+    """Um 'post' de feed. Título e link vêm do RSS (terceiros): tudo passa por html.escape.
+    `imagem` é um data URI já gerado no servidor (ou None -> fundo em gradiente com o título)."""
     site = (urlparse(link).hostname or "").removeprefix("www.")
     quando = pd.Timestamp(data).strftime("%d/%m/%Y · %H:%M") if pd.notna(data) else ""
-    arte = ARTES[sum(map(ord, site)) % len(ARTES)]  # cor fixa por site: o feed fica variado sem baixar imagens
     e = html.escape
+    if imagem and imagem.startswith("data:image/jpeg;base64,"):
+        foto = f'<img src="{e(imagem)}" alt="" loading="lazy">'
+    else:
+        arte = ARTES[sum(map(ord, site)) % len(ARTES)]
+        foto = (f'<div class="arte" style="background: linear-gradient(160deg, {arte} 0%, #0b1017 100%)">'
+                f'<p>{e(titulo)}</p></div>')
     return (f'<div class="bfmi-post"><div class="topo"><div class="avatar"><span>{e(site[:1].upper() or "?")}</span></div>'
-            f'<div class="quem"><b>{e(site or "fonte")}</b><small>{e(quando)}</small></div></div>'
-            f'<div class="arte" style="background: linear-gradient(160deg, {arte} 0%, #0b1017 100%)"><p>{e(titulo)}</p></div>'
-            f'<div class="acoes"><span>♡ 💬 ↗</span><a href="{e(link)}" target="_blank" rel="noopener noreferrer">'
-            f'Ler matéria →</a></div></div>')
+            f'<div class="quem"><b>{e(site or "fonte")}</b><small>{e(quando)}</small></div></div>{foto}'
+            f'<div class="legenda"><p><b>{e(site or "fonte")}</b>{e(titulo)}</p>'
+            f'<a href="{e(link)}" target="_blank" rel="noopener noreferrer">Ler matéria →</a></div></div>')
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner="Carregando as fotos das matérias…")
+def imagens(links: tuple) -> list:
+    # Em paralelo: 50 páginas uma a uma levariam ~1 min; o cache evita refazer a cada visita
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(imagem_noticia, links))
 
 
 @st.cache_data(ttl=3600)
@@ -430,7 +446,8 @@ def main():
     elif pagina == "Notícias":
         df = links_seguros(consultar("SELECT data, titulo, link FROM noticias ORDER BY data DESC LIMIT 50"))
         # Só links http(s) chegam aqui (links_seguros); sem imagens de terceiros, que revelariam o IP do visitante.
-        cards = "".join(card_noticia(r.data, r.titulo, r.link) for r in df.itertuples())
+        fotos = imagens(tuple(df["link"]))
+        cards = "".join(card_noticia(r.data, r.titulo, r.link, f) for r, f in zip(df.itertuples(), fotos))
         st.markdown(f'<div class="bfmi-feed">{cards}</div>' if cards else "", unsafe_allow_html=True)
         if not cards:
             st.info("Nenhuma notícia no banco ainda.")
