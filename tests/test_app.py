@@ -29,3 +29,10 @@ def test_app_renderiza_sem_erro(monkeypatch):
             at.sidebar.radio[1].set_value(tema)
             at.sidebar.radio[0].set_value(pagina).run()
             assert not at.exception, (pagina, tema)
+
+
+def test_card_noticia_escapa_conteudo_do_rss():
+    from dashboards.app import card_noticia
+    h = card_noticia(None, '<script>alert(1)</script>', 'https://www.g1.com/a?x="><img src=x>')
+    assert "<script>" not in h and "<img" not in h
+    assert "&lt;script&gt;" in h and "<b>g1.com</b>" in h

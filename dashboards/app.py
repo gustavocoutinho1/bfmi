@@ -8,6 +8,7 @@ import html
 import sys
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # permite "from src..." ao rodar via streamlit
 
@@ -119,6 +120,22 @@ html, body, .stApp {font-family: -apple-system, "Segoe UI", "Inter", Roboto, "He
 .bfmi-pill {display: inline-block; font-size: .76rem; font-weight: 600; border-radius: 5px; padding: 2px 7px;}
 .bfmi-pill.alta {background: rgba(37,125,224,.14); color: #3b8ee8;}
 .bfmi-pill.baixa {background: rgba(244,114,48,.14); color: #f47230;}
+/* Feed de notícias estilo Instagram: uma coluna central de posts */
+.bfmi-feed {max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px;}
+.bfmi-post {background: %(card)s; border: 1px solid %(borda)s; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px %(sombra)s;}
+.bfmi-post .topo {display: flex; align-items: center; gap: 10px; padding: 12px 14px;}
+.bfmi-post .avatar {width: 34px; height: 34px; border-radius: 50%%; padding: 2px;
+  background: linear-gradient(45deg, #f59e0b, #ef4444, #a855f7);}
+.bfmi-post .avatar span {display: grid; place-items: center; width: 100%%; height: 100%%; border-radius: 50%%;
+  background: %(card)s; color: %(texto)s; font-weight: 700; font-size: .8rem; border: 2px solid %(card)s;}
+.bfmi-post .quem b {display: block; font-size: .85rem; color: %(texto)s;}
+.bfmi-post .quem small {font-size: .72rem; color: %(sub)s;}
+.bfmi-post .arte {aspect-ratio: 1 / 1; display: flex; align-items: flex-end; padding: 28px;
+  background: linear-gradient(160deg, #1d4ed8 0%%, #0b1017 100%%);}
+.bfmi-post .arte p {margin: 0; color: #fff; font-size: 1.45rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em;}
+.bfmi-post .acoes {display: flex; align-items: center; justify-content: space-between; padding: 12px 14px;}
+.bfmi-post .acoes span {font-size: 1.2rem; letter-spacing: 10px; color: %(texto)s;}
+.bfmi-post .acoes a {font-size: .85rem; font-weight: 600; color: #3b82f6; text-decoration: none;}
 </style>"""
 CSS_CLARO = """<style>
 .stApp, [data-testid="stHeader"] {background: %(fundo)s; color: %(texto)s;}
@@ -136,6 +153,22 @@ CSS_CLARO = """<style>
 def links_seguros(df: pd.DataFrame) -> pd.DataFrame:
     """Mantém só links http(s): bloqueia javascript:, data: etc. vindos do RSS."""
     return df[df["link"].str.match(r"https?://", case=False, na=False)]
+
+
+ARTES = ["#1d4ed8", "#7c3aed", "#0f766e", "#b45309", "#be123c", "#0369a1"]
+
+
+def card_noticia(data, titulo: str, link: str) -> str:
+    """Um 'post' de feed. Título e link vêm do RSS (terceiros): tudo passa por html.escape."""
+    site = (urlparse(link).hostname or "").removeprefix("www.")
+    quando = pd.Timestamp(data).strftime("%d/%m/%Y · %H:%M") if pd.notna(data) else ""
+    arte = ARTES[sum(map(ord, site)) % len(ARTES)]  # cor fixa por site: o feed fica variado sem baixar imagens
+    e = html.escape
+    return (f'<div class="bfmi-post"><div class="topo"><div class="avatar"><span>{e(site[:1].upper() or "?")}</span></div>'
+            f'<div class="quem"><b>{e(site or "fonte")}</b><small>{e(quando)}</small></div></div>'
+            f'<div class="arte" style="background: linear-gradient(160deg, {arte} 0%, #0b1017 100%)"><p>{e(titulo)}</p></div>'
+            f'<div class="acoes"><span>♡ 💬 ↗</span><a href="{e(link)}" target="_blank" rel="noopener noreferrer">'
+            f'Ler matéria →</a></div></div>')
 
 
 @st.cache_data(ttl=3600)
@@ -396,8 +429,11 @@ def main():
 
     elif pagina == "Notícias":
         df = links_seguros(consultar("SELECT data, titulo, link FROM noticias ORDER BY data DESC LIMIT 50"))
-        st.dataframe(df, column_config={"link": st.column_config.LinkColumn("link")},
-                     hide_index=True, use_container_width=True)
+        # Só links http(s) chegam aqui (links_seguros); sem imagens de terceiros, que revelariam o IP do visitante.
+        cards = "".join(card_noticia(r.data, r.titulo, r.link) for r in df.itertuples())
+        st.markdown(f'<div class="bfmi-feed">{cards}</div>' if cards else "", unsafe_allow_html=True)
+        if not cards:
+            st.info("Nenhuma notícia no banco ainda.")
 
     elif pagina == "Eventos":
         aba_eventos()
