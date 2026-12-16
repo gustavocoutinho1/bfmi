@@ -149,3 +149,31 @@ def test_periodo_longo_dividido_em_janelas_de_10_anos(mock_get):
     janelas = [(c.kwargs["params"]["dataInicial"], c.kwargs["params"]["dataFinal"]) for c in mock_get.call_args_list]
     assert janelas == [("01/01/2004", "31/12/2013"), ("01/01/2014", "31/12/2015")]
     assert len(df) == 2
+
+
+@patch("src.extracao.bcb.requests.get")
+def test_304_sem_corpo_divide_a_janela(mock_get):
+    # raise_for_status() não acusa 304: sem o tratamento, a série inteira falharia
+    preso = Mock(status_code=304)
+    preso.json.side_effect = ValueError("Expecting value")
+    mock_get.side_effect = [
+        preso,
+        Mock(status_code=200, **{"json.return_value": [{"data": "01/01/2026", "valor": "1.0"}]}),
+        Mock(status_code=200, **{"json.return_value": [{"data": "01/03/2026", "valor": "2.0"}]}),
+    ]
+
+    df = extracao_sgs_serie(189, "01/01/2026", "30/04/2026")
+
+    janelas = [(c.kwargs["params"]["dataInicial"], c.kwargs["params"]["dataFinal"]) for c in mock_get.call_args_list]
+    assert janelas == [("01/01/2026", "30/04/2026"), ("01/01/2026", "28/02/2026"), ("01/03/2026", "30/04/2026")]
+    assert df["valor"].tolist() == [1.0, 2.0]
+
+
+@patch("src.extracao.bcb.requests.get")
+def test_304_em_todas_as_janelas_falha(mock_get):
+    mock_get.return_value = Mock(status_code=304, **{"json.side_effect": ValueError("Expecting value")})
+
+    with pytest.raises(ValueError, match="não retornou JSON"):
+        extracao_sgs_serie(189, "01/01/2012", "16/12/2026")
+
+    assert mock_get.call_count < 20

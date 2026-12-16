@@ -2,6 +2,8 @@ from pathlib import Path
 
 import duckdb
 
+from src.armazenamento.armazenamento_csv import salvar_csv
+
 SQL_DIR = Path(__file__).resolve().parents[2] / "sql"
 
 
@@ -9,6 +11,18 @@ def _validar_nome(tabela):
     # Nomes de tabela não aceitam parâmetro (?): só identificadores simples, contra SQL injection
     if not tabela.isidentifier():
         raise ValueError(f"Nome de tabela inválido: {tabela!r}")
+
+
+def restaurar_brutos(arquivos_raw, caminho_db):
+    """Recria os CSVs brutos ({tabela: caminho}) a partir do banco, que é o único dado versionado."""
+
+    if not Path(caminho_db).exists():
+        return
+    with duckdb.connect(str(caminho_db), read_only=True) as con:
+        existentes = {nome for (nome,) in con.execute("SHOW TABLES").fetchall()}
+        for tabela, caminho_csv in arquivos_raw.items():
+            if tabela in existentes:
+                salvar_csv(con.table(tabela).df(), caminho_csv)
 
 
 def carregar_duckdb(arquivos_raw, caminho_db):

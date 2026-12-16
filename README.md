@@ -1,5 +1,7 @@
 # Brazilian Financial & Macroeconomic Intelligence (BFMI)
 
+[![Testes](https://github.com/gustavocoutinho1/bfmi/actions/workflows/testes.yml/badge.svg)](https://github.com/gustavocoutinho1/bfmi/actions/workflows/testes.yml)
+
 Plataforma de dados sobre a economia brasileira. Ela coleta dados públicos (BCB, IBGE, B3, CVM e notícias), valida, guarda num banco analítico (DuckDB) e responde perguntas por quatro caminhos: análise estatística, um modelo de previsão de inflação, um dashboard interativo e um agente de IA que consulta o banco em linguagem natural.
 
 > Projeto de portfólio para estágio em Ciência de Dados.
@@ -63,6 +65,13 @@ python -m pytest -q        # testes (sem rede: as APIs são simuladas)
 streamlit run dashboards/app.py
 ```
 
+### Automação (GitHub Actions)
+
+- `testes.yml` roda os testes a cada push e pull request.
+- `coleta.yml` roda a coleta todo dia às 19h17 (Brasília), ou manualmente na aba **Actions**, e commita `data/analytics/bfmi.duckdb` se os testes passarem.
+
+O banco versionado é a fonte do histórico: cada coleta parte dele. Rode `git pull` antes de trabalhar e não commite um banco gerado localmente, porque ele entra em conflito com o do robô.
+
 ### Agente de IA (opcional)
 
 A IA usa Groq (`openai/gpt-oss-120b`, grátis), Anthropic (`claude-opus-5-5`) ou Ollama local (`llama3.1`). O servidor **não tem chave própria**: cada visitante cola a sua (BYOK), que fica só na memória da sessão. A aba **Ajuda** ensina a criar uma chave gratuita da Groq. Os SDKs não estão em `requirements.txt`, porque só a IA precisa deles.
@@ -116,7 +125,7 @@ tests/                      pytest
 
 ## Limitações conhecidas
 
-- O RSS traz só as últimas notícias. O histórico cresce a cada execução de `run_fontes.py`, e por isso hoje é pequeno.
+- O RSS traz só as últimas notícias. O histórico cresce a cada coleta, e por isso hoje é pequeno. Uma coleta por dia pode perder notícias.
 - O endpoint da B3 não é uma API oficial documentada e pode mudar sem aviso.
 - O agente não foi testado contra a API real neste ambiente. Os testes usam um cliente falso.
 

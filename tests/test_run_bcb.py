@@ -12,6 +12,7 @@ def sem_duckdb():
     # Isola o teste do disco: não carrega o banco nem exporta o CSV mensal
     with patch("run_bcb.carregar_duckdb") as mock_carregar, \
          patch("run_bcb.duckdb"), \
+         patch("run_bcb.restaurar_brutos"), \
          patch("run_bcb.Path") as mock_path:
         mock_path.return_value.exists.return_value = True
         yield mock_carregar

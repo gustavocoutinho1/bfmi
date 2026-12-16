@@ -24,7 +24,7 @@ def extracao_sgs_serie(codigo_serie, data_inicial, data_final):
     inicio = data_incial_datetime
     while inicio <= data_final_datetime:
         fim = min(inicio + pd.DateOffset(years=10) - pd.Timedelta(days=1), data_final_datetime)
-        data += _baixar_janela(url, inicio.strftime("%d/%m/%Y"), fim.strftime("%d/%m/%Y"))
+        data += _baixar_janela(url, inicio, fim)
         inicio = fim + pd.Timedelta(days=1)
 
     if not data:
@@ -42,15 +42,22 @@ def extracao_sgs_serie(codigo_serie, data_inicial, data_final):
     return df
 
 
-def _baixar_janela(url, data_inicial, data_final):
+def _baixar_janela(url, inicio, fim):
 
     resposta = requests.get(
         url,
-        params={"formato": "json", "dataInicial": data_inicial, "dataFinal": data_final},
+        params={"formato": "json", "dataInicial": inicio.strftime("%d/%m/%Y"), "dataFinal": fim.strftime("%d/%m/%Y")},
         timeout=30
     )
 
     resposta.raise_for_status()
+
+    # O BCB às vezes prende uma URL em 304 sem corpo; outras datas mudam a URL e destravam
+    if resposta.status_code == 304:
+        # Corte no dia 1º: em série mensal, uma janela que começa no meio do mês repete o mês
+        corte = (inicio + (fim - inicio) / 2).replace(day=1, hour=0)
+        if corte > inicio:
+            return _baixar_janela(url, inicio, corte - pd.Timedelta(days=1)) + _baixar_janela(url, corte, fim)
 
     # O BCB às vezes responde 200 com uma página HTML de erro: não confiar no status sozinho
     try:

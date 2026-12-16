@@ -1,3 +1,4 @@
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import requests
 
 from src.extracao.bcb import extracao_sgs_serie
 from src.armazenamento.armazenamento_csv import salvar_csv
-from src.armazenamento.armazenamento_duckdb import carregar_duckdb
+from src.armazenamento.armazenamento_duckdb import carregar_duckdb, restaurar_brutos
 from src.config.indicadores import INDICADORES_BCB
 from src.transformacao.validacao import validar_dataframe
 
@@ -21,6 +22,11 @@ def caminho_raw(nome):
 
 
 def main():
+    """Atualiza as séries do BCB e devolve os nomes das que falharam."""
+
+    # O banco pode ser mais novo que data/raw (a coleta diária roda no GitHub): ele é a "versão anterior"
+    restaurar_brutos({nome: caminho_raw(nome) for nome in INDICADORES_BCB}, CAMINHO_DB)
+    falhas = []
 
     for nome, indicador in INDICADORES_BCB.items():
         # Falha de uma série não derruba as outras; o CSV bruto anterior é preservado
@@ -32,6 +38,7 @@ def main():
             )
         except (requests.RequestException, ValueError) as erro:
             print(f"{indicador['nome']}: falha na extração ({erro}). Mantida a versão anterior.")
+            falhas.append(nome)
             continue
 
         resultado = validar_dataframe(df)
@@ -42,6 +49,7 @@ def main():
         else:
             print(f"{indicador['nome']}: reprovado. Armazenamento bloqueado.")
             print(resultado)
+            falhas.append(nome)
 
     # Carrega o que existe em data/raw (inclusive a última versão boa de uma série reprovada agora)
     arquivos = {
@@ -51,13 +59,14 @@ def main():
     }
     if len(arquivos) < len(INDICADORES_BCB):
         print("Faltam séries brutas: base analítica não atualizada.")
-        return
+        return falhas
 
     carregar_duckdb(arquivos, CAMINHO_DB)
     with duckdb.connect(CAMINHO_DB, read_only=True) as con:
         salvar_csv(con.sql("SELECT * FROM macro_mensal").df(), CAMINHO_MENSAL)
     print(f"Base mensal integrada salva em {CAMINHO_MENSAL}.")
+    return falhas
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(1 if main() else 0)

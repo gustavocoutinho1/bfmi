@@ -1,3 +1,4 @@
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import requests
 
 from run_bcb import CAMINHO_DB, caminho_raw
 from src.armazenamento.armazenamento_csv import salvar_csv
-from src.armazenamento.armazenamento_duckdb import carregar_fontes_extras
+from src.armazenamento.armazenamento_duckdb import carregar_fontes_extras, restaurar_brutos
 from src.extracao.b3 import extracao_ibovespa
 from src.extracao.cvm import extracao_cadastro_cvm
 from src.extracao.ibge import extracao_pib_trimestral
@@ -30,15 +31,23 @@ def acumular_noticias(novas, caminho):
 
 
 def main():
+    """Atualiza as fontes extras e devolve os nomes das que falharam."""
+
+    # Sem isto, um data/raw vazio ou antigo apagaria do banco as notícias já acumuladas
+    restaurar_brutos({n: caminho_raw(n) for n in FONTES}, CAMINHO_DB)
+    falhas = []
+
     for nome, (extrair, serie_temporal) in FONTES.items():
         try:
             df = extrair()
         except (requests.RequestException, ValueError) as erro:
             print(f"{nome}: falha na extração ({erro}). Mantida a versão anterior.")
+            falhas.append(nome)
             continue
 
         if serie_temporal and not validar_dataframe(df)["aprovado"]:
             print(f"{nome}: reprovado. Armazenamento bloqueado.")
+            falhas.append(nome)
             continue
 
         if nome == "noticias":
@@ -48,11 +57,12 @@ def main():
 
     if not all(Path(caminho_raw(n)).exists() for n in FONTES):
         print("Faltam fontes brutas: views de mercado não atualizadas.")
-        return
+        return falhas
 
     carregar_fontes_extras({n: caminho_raw(n) for n in FONTES}, CAMINHO_DB)
     print(f"Fontes extras carregadas em {CAMINHO_DB}.")
+    return falhas
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(1 if main() else 0)

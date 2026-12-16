@@ -16,7 +16,7 @@
 
 Para cada série de `src/config/indicadores.py`:
 
-1. `extracao_sgs_serie` chama a API SGS do BCB, de 01/01/2012 a 31/12/2025.
+1. `extracao_sgs_serie` chama a API SGS do BCB, de 01/01/2012 até hoje. Se o BCB responder 304 sem corpo, a janela é dividida em duas.
 2. `validar_dataframe` valida. Se reprovar, a série não é gravada.
 3. `salvar_csv` grava em `data/raw/<nome>.csv`.
 4. `carregar_duckdb` cria ou substitui a tabela `<nome>`.
@@ -32,7 +32,9 @@ As fontes ficam em `FONTES`: PIB, Ibovespa, cadastro CVM e notícias. Só as sé
 - **DuckDB:** banco analítico em arquivo único. Lê CSV direto, não precisa de servidor e funciona bem com SQL de janelas.
 - **CSVs lidos com `all_varchar`, com o `CAST` feito nas views:** a tipagem fica explícita, em um lugar só, versionada em SQL.
 - **Frequência nativa:** cada tabela guarda o dado como a fonte publica. `macro_mensal` define a regra de agregação de cada série: média, fim de mês ou acumulado em 12 meses.
-- **Erros isolados por fonte:** `try/except` por série e por fonte, com mensagem clara. O bruto anterior é mantido.
+- **Erros isolados por fonte:** `try/except` por série e por fonte, com mensagem clara. O bruto anterior é mantido, e o script termina com código 1 para a falha aparecer no GitHub Actions.
+- **Histórico no banco versionado:** `data/raw/` não vai para o Git. Antes de coletar, `restaurar_brutos` recria os CSVs a partir do DuckDB, para uma máquina limpa não apagar o histórico.
+- **Coleta diária (`.github/workflows/coleta.yml`):** coleta, testa e só então commita o banco. Uma fonte com falha não impede o commit das outras, mas deixa a execução vermelha.
 
 ## Modelagem (`src/modelagem/walk_forward.py`)
 

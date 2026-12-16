@@ -1,0 +1,56 @@
+name: Coleta diária
+
+on:
+  schedule:
+    - cron: "17 22 * * *" # 19h17 em Brasília; fora da hora cheia, quando a fila do GitHub atrasa mais
+  workflow_dispatch:
+
+permissions:
+  contents: write # para o commit do banco
+
+concurrency:
+  group: coleta
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      # Uma fonte fora do ar não impede publicar as outras: a falha só é cobrada no último passo
+      - id: bcb
+        run: python run_bcb.py
+        continue-on-error: true
+      - id: fontes
+        run: python run_fontes.py
+        continue-on-error: true
+
+      # Commit feito com o GITHUB_TOKEN não dispara o workflow de testes, então o banco novo é testado aqui
+      - run: python -m pytest -q
+
+      # shortcut: cada commit guarda o banco inteiro (~200 KB, ~70 MB por ano), mover para Releases se o .git passar de ~200 MB
+      - name: Publicar o banco
+        run: |
+          if git diff --quiet -- data/analytics/bfmi.duckdb; then
+            echo "Banco sem mudanças."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: coleta de $(date -u +%F)" -- data/analytics/bfmi.duckdb
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: Falhar se alguma fonte falhou
+        if: steps.bcb.outcome == 'failure' || steps.fontes.outcome == 'failure'
+        run: |
+          echo "::error::Uma ou mais fontes falharam. Veja os passos run_bcb.py e run_fontes.py."
+          exit 1
